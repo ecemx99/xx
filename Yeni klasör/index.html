@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control Center V11 - 8K Rendering</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --primary-color: #6366f1;
+            --brightness: 100%;
+        }
+
+        /* 8K OPTİMİZASYONU */
+        body { 
+            font-family: 'Inter', sans-serif; 
+            margin: 0; height: 100vh; width: 100vw; overflow: hidden;
+            display: flex; justify-content: center; align-items: center;
+            background-color: #000;
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: cover;
+            filter: brightness(var(--brightness));
+
+            /* KESKİNLİK AYARLARI (Görüntü bozulmasını engeller) */
+            image-rendering: -webkit-optimize-contrast; /* Safari/Chrome için kontrastı korur */
+            image-rendering: high-quality; /* Tarayıcıya yüksek kalite önceliği verir */
+            -ms-interpolation-mode: bicubic; /* IE/Edge için en iyi ölçekleme */
+            transform: translateZ(0); /* Donanım hızlandırmasını açar */
+            backface-visibility: hidden;
+        }
+
+        /* KİLİT EKRANI - NET VE PUSSUZ */
+        #lockScreen {
+            position: fixed; inset: 0;
+            background-color: #111;
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-size: cover;
+            display: flex; justify-content: center; align-items: center;
+            z-index: 9999; transition: all 0.8s cubic-bezier(0.19, 1, 0.22, 1);
+            
+            /* Blur tamamen kaldırıldı, görüntü netliği artırıldı */
+            backdrop-filter: none !important;
+            image-rendering: high-quality;
+        }
+        
+        #lockScreen::before {
+            content: ''; position: absolute; inset: 0;
+            background: rgba(0, 0, 0, 0.15); /* Çok hafif karartma, resmi öldürmez */
+            z-index: 1;
+        }
+
+        /* Diğer Arayüz Elemanları */
+        .lock-card { position: relative; width: 90%; max-width: 340px; text-align: center; z-index: 2; }
+        #clock { color: white; font-size: 72px; margin: 0; font-weight: 200; text-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+        #date { color: var(--primary-color); margin-bottom: 35px; font-weight: 900; letter-spacing: 2px; }
+
+        #passInput { 
+            width: 100%; padding: 18px; margin-bottom: 20px; 
+            background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.3); 
+            border-radius: 20px; color: white; font-size: 32px; 
+            text-align: center; letter-spacing: 12px; outline: none; box-sizing: border-box;
+            backdrop-filter: blur(10px); transition: 0.3s;
+        }
+        #passInput:focus { border-color: var(--primary-color); background: rgba(255,255,255,0.25); }
+
+        .settings-panel {
+            position: absolute; top: 70px; right: 20px; width: 320px;
+            background: rgba(10, 10, 10, 0.98); border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 24px; padding: 25px; display: none; z-index: 10001; color: white;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+        }
+        .settings-panel.active { display: block; animation: panelIn 0.4s ease; }
+        @keyframes panelIn { from { opacity: 0; transform: translateY(-20px); } }
+
+        .setting-group { margin-bottom: 15px; }
+        .setting-group label { display: block; font-size: 11px; font-weight: 800; margin-bottom: 6px; color: #888; }
+        .setting-group input, .setting-group textarea {
+            width: 100%; padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.05); color: white; font-size: 13px; box-sizing: border-box;
+        }
+
+        .bottom-container { position: fixed; bottom: 50px; width: 100%; text-align: center; }
+        .rgb-btn {
+            padding: 20px 50px; font-family: 'Montserrat'; font-weight: 900; color: white; 
+            border: none; border-radius: 50px; cursor: pointer; font-size: 15px;
+            background: linear-gradient(90deg, #ff0000, #00ff00, #0000ff, #ff0000);
+            background-size: 300%; animation: rgbMove 5s linear infinite;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        @keyframes rgbMove { 0% {background-position: 0%;} 100% {background-position: 100%;} }
+
+        .btn-save { background: white; color: black; border: none; width: 100%; padding: 14px; border-radius: 12px; cursor: pointer; font-weight: 900; margin-top: 10px; }
+        .dl-trigger { position: fixed; top: 25px; right: 25px; z-index: 10002; background: rgba(255,255,255,0.1); color: white; border: none; width: 50px; height: 50px; border-radius: 50%; cursor: pointer; backdrop-filter: blur(10px); }
+    </style>
+</head>
+<body>
+
+    <button class="dl-trigger" onclick="toggleSettings()"><i class="fas fa-sliders-h"></i></button>
+    
+    <div class="settings-panel" id="setPanel">
+        <h2 style="margin-top:0; font-size:18px;">ENGINE V11</h2>
+        <div class="setting-group">
+            <label>ANA ARKA PLAN (DOSYA ADI)</label>
+            <input type="text" id="mainBgUrl" placeholder="8k_resim.jpg">
+        </div>
+        <div class="setting-group">
+            <label>KİLİT EKRANI (DOSYA ADI)</label>
+            <input type="text" id="lockBgUrl" placeholder="8k_lock.jpg">
+        </div>
+        <div class="setting-group">
+            <label>VİDEO LİSTESİ</label>
+            <textarea id="videoLinks" rows="5"></textarea>
+        </div>
+        <div class="setting-group">
+            <label>ŞİFRE</label>
+            <input type="text" id="passCode" maxlength="4">
+        </div>
+        <button class="btn-save" onclick="applyAndSave()">SİSTEMİ GÜNCELLE</button>
+    </div>
+
+    <div id="lockScreen">
+        <div class="lock-card">
+            <h1 id="clock">00:00</h1>
+            <p id="date"></p>
+            <input type="password" id="passInput" placeholder="****" maxlength="4" autofocus inputmode="numeric">
+        </div>
+    </div>
+
+    <div class="bottom-container">
+        <button class="rgb-btn" onclick="playRandom()">RASTGELE VİDEO</button>
+    </div>
+
+    <script>
+        function applyConfig(config) {
+            // 8K Resimleri tarayıcı belleğinde zorlamadan yükle
+            if(config.mainBg) {
+                const img = new Image();
+                img.src = config.mainBg;
+                img.onload = () => document.body.style.backgroundImage = `url('${config.mainBg}')`;
+            }
+            if(config.lockBg) {
+                const imgL = new Image();
+                imgL.src = config.lockBg;
+                imgL.onload = () => document.getElementById('lockScreen').style.backgroundImage = `url('${config.lockBg}')`;
+            }
+        }
+
+        window.onload = function() {
+            const savedData = localStorage.getItem('ultraConfigV11');
+            if (savedData) {
+                const config = JSON.parse(savedData);
+                document.getElementById('mainBgUrl').value = config.mainBg || "";
+                document.getElementById('lockBgUrl').value = config.lockBg || "";
+                document.getElementById('videoLinks').value = config.videoList || "";
+                document.getElementById('passCode').value = config.pass || "3131";
+                applyConfig(config);
+            }
+            updateClock();
+        };
+
+        function applyAndSave() {
+            const config = {
+                mainBg: document.getElementById('mainBgUrl').value,
+                lockBg: document.getElementById('lockBgUrl').value,
+                videoList: document.getElementById('videoLinks').value,
+                pass: document.getElementById('passCode').value || "3131"
+            };
+            localStorage.setItem('ultraConfigV11', JSON.stringify(config));
+            applyConfig(config);
+            alert("8K Render Ayarları Uygulandı!");
+            toggleSettings();
+        }
+
+        function playRandom() {
+            const text = document.getElementById('videoLinks').value;
+            const videos = text.split('\n').filter(s => s.trim() !== "");
+            if (videos.length === 0) return alert("Liste boş!");
+            window.open(videos[Math.floor(Math.random() * videos.length)].trim(), '_blank');
+        }
+
+        const passInput = document.getElementById('passInput');
+        passInput.addEventListener('input', () => {
+            const savedData = JSON.parse(localStorage.getItem('ultraConfigV11') || '{"pass":"3131"}');
+            if (passInput.value === savedData.pass) {
+                const ls = document.getElementById('lockScreen');
+                ls.style.opacity = '0';
+                ls.style.transform = 'scale(1.2)';
+                setTimeout(() => { ls.style.display = 'none'; }, 800);
+            }
+        });
+
+        function toggleSettings() { document.getElementById('setPanel').classList.toggle('active'); }
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clock').textContent = now.toLocaleTimeString('tr-TR', {hour: '2-digit', minute:'2-digit'});
+            document.getElementById('date').textContent = now.toLocaleDateString('tr-TR', {weekday: 'long', day: 'numeric', month: 'long'});
+        }
+        setInterval(updateClock, 1000);
+    </script>
+</body>
+</html>
